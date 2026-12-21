@@ -1,0 +1,5 @@
+{"timestamp":"2026-10-10T12:00:00Z","sessionId":"account-session","message":{"id":"before-org","model":"claude-opus-5-5","usage":{"input_tokens":1}}}
+{"type":"attachment","attachment":{"type":"credential_org","organizationUuid":"AAAAAAAA-1111-2222-3333-444444444444"}}
+{"timestamp":"2026-10-10T12:01:00Z","sessionId":"account-session","message":{"id":"after-first-org","model":"claude-opus-5-5","usage":{"input_tokens":2}}}
+{"type":"attachment","attachment":{"type":"credential_org","organizationUuid":"BBBBBBBB-1111-2222-3333-444444444444"}}
+{"timestamp":"2026-10-10T12:02:00Z","sessionId":"account-session","message":{"id":"after-switch","model":"claude-opus-5-5","usage":{"input_tokens":3}}}

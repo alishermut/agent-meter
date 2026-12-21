@@ -1,0 +1,13 @@
+{
+  "name": "agent-meter",
+  "version": "1.10.2",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.mjs\"",
+    "check": "node --disable-warning=ExperimentalWarning scripts/check.mjs",
+    "build:widget": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-widget.ps1",
+    "build:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1"
+  }
+}

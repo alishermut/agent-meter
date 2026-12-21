@@ -1,0 +1,6 @@
+{"timestamp":"2026-10-10T12:00:00Z","message":{"role":"assistant","model":"provider/deepseek-v4.1-flash","usage":{"input":100,"output":20,"cacheRead":30,"cacheWrite":40,"reasoning_tokens":5}}}
+{"role":"assistant","modelAlias":"openai/gpt-6.1-sol","timestamp":1791633600,"usage":{"prompt_tokens":100,"completion_tokens":20,"prompt_tokens_details":{"cached_tokens":60,"reasoning_tokens":3}}}
+{"role":"user","timestamp":"2026-10-10T12:00:00Z","usage":{"input":999}}
+{"role":"assistant","timestamp":"2026-10-10T12:00:00Z","usage":{"input":0,"output":0}}
+{"role":"assistant","timestamp":"2026-10-10T12:00:00Z","usage":{"input":1}}
+invalid-json

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AI usage</title>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <div class="heading"><h1>AI usage</h1><p id="subtitle">Loading usage&#8230;</p></div>
+    <div class="controls">
+      <div id="ranges" role="radiogroup" aria-label="Date range">
+        <span id="range-pill" aria-hidden="true"></span>
+        <button type="button" role="radio" data-range="today" aria-checked="false" tabindex="-1">Today</button>
+        <button type="button" role="radio" data-range="7d" aria-checked="false" tabindex="-1">7 days</button>
+        <button type="button" role="radio" data-range="30d" aria-checked="true" tabindex="0">30 days</button>
+      </div>
+      <button id="month-picker" class="dropdown-button" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="month-options"><span class="dropdown-label">Month</span><span class="dropdown-chevron" aria-hidden="true"></span></button>
+      <button id="refresh" type="button">Refresh</button>
+    </div>
+  </header>
+  <p id="banner" role="status" aria-live="polite" hidden></p>
+  <div id="machine-filter" hidden><div id="machines" role="radiogroup" aria-label="Machine"><span id="machine-pill" aria-hidden="true"></span></div></div>
+  <div id="machines-strip" class="machines-strip" role="status" hidden></div>
+  <section class="card hero" aria-label="Usage overview">
+    <p id="hero-empty" class="empty" hidden>No usage in this range yet.</p>
+    <div class="hero-main" id="hero-main">
+      <p id="view-title" class="view-title" hidden></p>
+      <div class="hero-total"><strong id="tokens">&#8212;</strong><span class="token-label">tokens</span><span id="delta" class="delta-chip"></span></div>
+      <p id="activity" class="activity"></p>
+      <div class="fresh-counts">
+        <div class="fresh-count"><span>Input</span><strong id="fresh-input">&#8212;</strong></div>
+        <div class="fresh-count"><span>Output</span><strong id="fresh-output">&#8212;</strong></div>
+        <span class="fresh-note">tokens not from cache</span>
+      </div>
+      <div class="cache-split-block"><div id="split" class="token-split" role="img" tabindex="0"></div>
+      <div id="split-legend" class="split-legend"></div></div>
+    </div>
+    <div id="facts" class="facts"><div class="fact"><span class="fact-label">Cache hit rate</span><strong>&#8212;</strong><span class="fact-note">of input read from cache</span></div><div class="fact"><span class="fact-label">Per day</span><strong>&#8212;</strong></div><div class="fact"><span class="fact-label">Busiest day</span><strong>&#8212;</strong></div></div>
+  </section>
+  <section class="card chart-card" aria-labelledby="chart-title">
+    <div class="chart-heading"><h2 id="chart-title">Tokens per day, last 30 days</h2><div id="legend" aria-label="Chart legend"></div></div>
+    <div id="chart"></div>
+    <div id="chart-table" class="sr-only"></div>
+  </section>
+  <section class="breakdowns" aria-label="Usage breakdown">
+    <article class="card"><h2>Tools</h2><div id="tools" class="ranking"></div></article>
+    <article class="card"><h2>Models</h2><div id="models" class="ranking"></div></article>
+  </section>
+  <section class="card"><h2>By account</h2><p id="account-empty" class="empty" hidden>No usage in this range yet.</p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Usage by account"><table><thead id="account-head"></thead><tbody id="account-rows"></tbody></table></div>
+  </section>
+  <section class="card sessions-card"><h2>Biggest sessions</h2><div id="session-empty"></div>
+    <div class="table-scroll" id="session-table" tabindex="0" role="region" aria-label="Biggest sessions">
+      <table><thead><tr><th scope="col">Tool</th><th scope="col">Started</th><th scope="col">Models</th><th scope="col" class="numeric">Model calls</th><th scope="col" class="numeric">Tokens</th></tr></thead><tbody id="session-rows"></tbody></table>
+    </div>
+  </section>
+</main>
+<div id="month-options" class="dropdown-menu" role="listbox" aria-label="Month" aria-hidden="true" inert></div>
+</body>
+</html>

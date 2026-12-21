@@ -1,0 +1,6 @@
+{"method":"session/update","params":{"sessionId":"legacy-session","_meta":{"modelId":"grok-4.7","agentTimestampMs":1791633600000},"update":{"sessionUpdate":"user_message_chunk"}}}
+{"method":"session/update","params":{"sessionId":"legacy-session","_meta":{"totalTokens":100,"agentTimestampMs":1791633601000},"update":{"sessionUpdate":"agent_message_chunk"}}}
+{"method":"session/update","params":{"sessionId":"legacy-session","_meta":{"totalTokens":150,"agentTimestampMs":1791633602000},"update":{"sessionUpdate":"agent_message_chunk"}}}
+{"method":"session/update","params":{"sessionId":"legacy-session","_meta":{"agentTimestampMs":1791633603000},"update":{"sessionUpdate":"user_message_chunk"}}}
+{"method":"session/update","params":{"sessionId":"legacy-session","_meta":{"totalTokens":190,"agentTimestampMs":1791633604000},"update":{"sessionUpdate":"agent_message_chunk"}}}
+{"method":"session/update","params":{"sessionId":"legacy-session","_meta":{"totalTokens":180,"agentTimestampMs":1791633605000},"update":{"sessionUpdate":"agent_message_chunk"}}}

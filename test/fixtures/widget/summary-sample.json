@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "generatedAt": "2026-11-01T09:56:00+05:00",
+  "generatedAtMs": 1793508960000,
+  "lastRun": {
+    "ms": 1800,
+    "maxRssMb": 76,
+    "filesRead": 12,
+    "recordsUpserted": 23,
+    "errors": 0
+  },
+  "ok": true,
+  "warnings": [],
+  "unknownModels": [
+    {
+      "tool": "pi",
+      "model": "auto",
+      "records": 5
+    }
+  ],
+  "ranges": {
+    "today": {
+      "from": "2026-11-01",
+      "to": "2026-11-02",
+      "tokens": 218208684,
+      "input": 703000,
+      "output": 935000,
+      "cacheRead": 210000000,
+      "cacheWrite": 6570684,
+      "sessions": 13,
+      "records": 727,
+      "costUsd": 12.34,
+      "tools": [
+        {
+          "id": "claude-code",
+          "tool": "claude",
+          "account": "claude-code",
+          "name": "Claude",
+          "tokens": 127300000,
+          "costUsd": 0,
+          "sessions": 1
+        },
+        {
+          "id": "claude-acme",
+          "tool": "claude",
+          "account": "claude-acme",
+          "name": "Claude (Acme)",
+          "tokens": 51500000,
+          "costUsd": 0,
+          "sessions": 1
+        },
+        {
+          "id": "codex",
+          "tool": "codex",
+          "account": "",
+          "name": "Codex",
+          "tokens": 39408684,
+          "costUsd": 0,
+          "sessions": 1
+        }
+      ]
+    },
+    "week": {
+      "from": "2026-10-26",
+      "to": "2026-11-02",
+      "tokens": 9990000000,
+      "input": 17400000,
+      "output": 29200000,
+      "cacheRead": 9900000000,
+      "cacheWrite": 43400000,
+      "sessions": 256,
+      "records": 32698,
+      "costUsd": 80.1,
+      "tools": [
+        {
+          "id": "claude-code",
+          "tool": "claude",
+          "account": "claude-code",
+          "name": "Claude",
+          "tokens": 7910000000,
+          "costUsd": 0,
+          "sessions": 1
+        },
+        {
+          "id": "claude-acme",
+          "tool": "claude",
+          "account": "claude-acme",
+          "name": "Claude (Acme)",
+          "tokens": 812000000,
+          "costUsd": 0,
+          "sessions": 1
+        },
+        {
+          "id": "codex",
+          "tool": "codex",
+          "account": "",
+          "name": "Codex",
+          "tokens": 762000000,
+          "costUsd": 0,
+          "sessions": 1
+        },
+        {
+          "id": "grok",
+          "tool": "grok",
+          "account": "",
+          "name": "Grok",
+          "tokens": 506000000,
+          "costUsd": 0,
+          "sessions": 1
+        }
+      ]
+    },
+    "month": {
+      "from": "2026-11-01",
+      "to": "2026-12-01",
+      "tokens": 44900000000,
+      "input": 140000000,
+      "output": 117000000,
+      "cacheRead": 44000000000,
+      "cacheWrite": 643000000,
+      "sessions": 948,
+      "records": 141944,
+      "costUsd": 512,
+      "tools": [
+        {
+          "id": "claude-code",
+          "tool": "claude",
+          "account": "claude-code",
+          "name": "Claude",
+          "tokens": 38600000000,
+          "costUsd": 0,
+          "sessions": 1
+        },
+        {
+          "id": "codex",
+          "tool": "codex",
+          "account": "",
+          "name": "Codex",
+          "tokens": 3680000000,
+          "costUsd": 0,
+          "sessions": 1
+        },
+        {
+          "id": "claude-acme",
+          "tool": "claude",
+          "account": "claude-acme",
+          "name": "Claude (Acme)",
+          "tokens": 920000000,
+          "costUsd": 0,
+          "sessions": 1
+        }
+      ]
+    }
+  }
+}
