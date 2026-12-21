@@ -1,6 +1,4 @@
 {
-  "deviceName": "Laptop",
-  "sync": { "role": "spoke", "hub": "https://your-hub.example.com" },
   "claudeAccounts": { "00000000-0000-4000-8000-000000000000": "claude-work" },
   "accountNames": { "claude-code": "Claude Personal", "claude-work": "Claude Work", "codex-work": "Codex Work" },
   "accountAliases": {},

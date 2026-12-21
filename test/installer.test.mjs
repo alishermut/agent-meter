@@ -101,7 +101,7 @@ test('installer pure C# logic validates Node, fixed paths, registration, dashboa
     QuietUninstallString: `"${path.join(result.install, 'Uninstall.exe')}" /uninstall /quiet`,
     EstimatedSize: 1234, NoModify: 1, NoRepair: 1
   });
-  assert.deepEqual(result.files, ['README.md', 'THIRD_PARTY_NOTICES.md', 'collector/collector.mjs', 'collector/lib/db.mjs',
+  assert.deepEqual(result.files, ['LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md', 'collector/collector.mjs', 'collector/lib/db.mjs',
     'collector/prices.json', 'dashboard/public/app.css', 'dashboard/public/app.js', 'dashboard/public/index.html',
     'dashboard/server.mjs', 'package.json', 'widget/AIUsageMetrics.exe']);
   assert.deepEqual(result.dashboard, [true, false, false, false, false]);

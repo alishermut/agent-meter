@@ -88,7 +88,6 @@ namespace AIUsageMetrics
             if (lastError.Length > 0) log.Write("error " + lastError);
             log.Write("collection requested reason=startup delay=15s");
             InitializeLimits();
-            InitializeHub();
         }
 
         public bool IsCollecting { get { lock (gate) return collector != null; } }
@@ -298,7 +297,7 @@ namespace AIUsageMetrics
             Notify();
         }
 
-        public void Tick() { RunCollection(false); TickLimits(); TickHub(); }
+        public void Tick() { RunCollection(false); TickLimits(); }
         public void Collect() { RunCollection(true); }
 
         private bool CollectorLockOwnerAlive()
@@ -571,7 +570,6 @@ namespace AIUsageMetrics
                 if (disposed) return;
                 disposed = true; stopping.Set();
                 DisposeLimits();
-                DisposeHub();
                 if (collector != null) { collector.EnableRaisingEvents = false; collector.Dispose(); collector = null; }
                 if (dashboard != null) { dashboard.EnableRaisingEvents = false; dashboard.Dispose(); dashboard = null; }
                 if (!openingDashboard) stopping.Dispose();
@@ -583,8 +581,5 @@ namespace AIUsageMetrics
         partial void RequestWakeLimits(DateTimeOffset now);
         partial void TickLimits();
         partial void DisposeLimits();
-        partial void InitializeHub();
-        partial void TickHub();
-        partial void DisposeHub();
     }
 }

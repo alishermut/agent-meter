@@ -6,7 +6,6 @@ import { createHash } from 'node:crypto';
 import { openDb, getMeta, upsertRecord, deleteRecord, deleteRecordsForFile, upsertFile, totals, rebuildAggregates } from '../collector/lib/db.mjs';
 import { ensureLocalDevice, resolveDeviceId } from '../collector/lib/device.mjs';
 import { localChanges, applyRemoteChanges, changesForPeer, mergeAccounts, remapUnknownOrgs, combineLimits } from '../collector/lib/sync.mjs';
-import { tailscaleAddress, allowedAddress, detectTailscaleAddress } from '../collector/lib/hub.mjs';
 import { buildSummary } from '../collector/lib/summary.mjs';
 import { repriceAll } from '../collector/lib/cost.mjs';
 import { runCommand } from '../collector/collector.mjs';
@@ -135,13 +134,6 @@ test('limits prefer ok, correct remote clocks, use Codex asOfMs and never add ac
   assert.equal(result.version, 1); assert.equal(result.accounts.length, 3);
   assert.deepEqual(result.accounts.map(a => a.device), ['Desktop', 'Laptop', 'Desktop']);
   assert.deepEqual(result.accounts.map(a => a.windows), [[3], [2], [600800]]);
-});
-test('Tailscale address detection checks CIDR boundaries and refuses public/LAN/wildcard addresses', () => {
-  for (const ip of ['100.64.0.1', '100.127.255.254', 'fd7a:115c:a1e0::12']) assert.equal(tailscaleAddress(ip), true);
-  for (const ip of ['100.63.255.255', '100.128.0.1', '192.168.1.2', '0.0.0.0', '::', 'fd7a:115c:a1e1::1']) assert.equal(tailscaleAddress(ip), false);
-  assert.equal(allowedAddress('::ffff:127.0.0.1'), true);
-  assert.equal(detectTailscaleAddress({ lan: [{ address: '192.168.1.1' }], tail: [{ address: '100.64.2.3' }] }), '100.64.2.3');
-  assert.equal(detectTailscaleAddress({}), null);
 });
 test('device CLI persists names, full collection retains remote history, and summary/API filter every surface', async t => {
   const root = workspace(t), f = machine(root, 'User Machine', 'd-local');

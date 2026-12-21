@@ -31,19 +31,19 @@ namespace AIUsageMetrics.Installer
         public static bool IncludePayloadFile(string relative)
         {
             string file = relative.Replace('\\', '/');
-            if (file == "package.json" || file == "README.md" || file == "THIRD_PARTY_NOTICES.md" || file == "widget/AIUsageMetrics.exe") return true;
+            if (file == "package.json" || file == "README.md" || file == "LICENSE" || file == "THIRD_PARTY_NOTICES.md" || file == "widget/AIUsageMetrics.exe") return true;
             string[] parts = file.Split('/');
             foreach (string part in parts)
                 if (part.StartsWith(".", StringComparison.Ordinal) || Regex.IsMatch(part, @"^(tests?|docs|scripts|generated|fixtures|node_modules|bin|obj)$", RegexOptions.IgnoreCase)
                     || Regex.IsMatch(part, @"(credentials|tokens|auth|\.test\.)", RegexOptions.IgnoreCase)) return false;
-            if (file.StartsWith("collector/", StringComparison.Ordinal)) return file.EndsWith(".mjs", StringComparison.Ordinal) || file == "collector/prices.json" || file == "collector/setup-device.ps1";
+            if (file.StartsWith("collector/", StringComparison.Ordinal)) return file.EndsWith(".mjs", StringComparison.Ordinal) || file == "collector/prices.json";
             if (file.StartsWith("dashboard/public/", StringComparison.Ordinal))
                 return Regex.IsMatch(file, @"\.(html|js|css|svg|ico)$");
             return parts.Length == 2 && parts[0] == "dashboard" && file.EndsWith(".mjs", StringComparison.Ordinal);
         }
         public static string[] PayloadFiles(string root)
         {
-            List<string> files = new List<string> { "package.json", "README.md", "THIRD_PARTY_NOTICES.md", "widget/AIUsageMetrics.exe" };
+            List<string> files = new List<string> { "package.json", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "widget/AIUsageMetrics.exe" };
             foreach (string directory in new string[] { "collector", "dashboard" })
                 foreach (string file in Directory.GetFiles(Path.Combine(root, directory), "*", SearchOption.AllDirectories))
                 {
@@ -71,22 +71,6 @@ namespace AIUsageMetrics.Installer
         public static bool IsInstalledCollector(string commandLine, string install)
         {
             return IsInstalledScript(commandLine, Path.Combine(install, "collector", "collector.mjs"));
-        }
-        public static string SetupShortcutTarget(string windows)
-        { return Path.Combine(windows, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"); }
-        public static string SetupShortcutArguments(string install)
-        { return "-NoProfile -ExecutionPolicy Bypass -File " + Quote(Path.Combine(install, "collector", "setup-device.ps1")); }
-        public static bool IsInstalledHub(string commandLine, string install)
-        {
-            if (!IsInstalledCollector(commandLine, install)) return false;
-            bool scriptSeen = false;
-            foreach (Match match in Regex.Matches(commandLine, "\"([^\"]*)\"|([^\\s\"]+)"))
-            {
-                string arg = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
-                if (scriptSeen) return arg == "hub";
-                scriptSeen = String.Equals(arg.Replace('/', '\\'), Path.GetFullPath(Path.Combine(install, "collector", "collector.mjs")), StringComparison.OrdinalIgnoreCase);
-            }
-            return false;
         }
         // Compares two paths ignoring case, a trailing separator and relative segments.
         public static bool SamePath(string left, string right)

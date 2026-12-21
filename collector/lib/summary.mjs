@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { localDay, totals, byTool, getMeta } from './db.mjs';
+import { localDay, totals, byTool } from './db.mjs';
 import { rollingWindow } from './ranges.mjs';
 import { resolvedAliases } from './config.mjs';
 
@@ -35,13 +35,7 @@ export function buildSummary(db, { now = Date.now(), config = {} } = {}) {
   const devices = db.prepare(`SELECT id,name,local,first_seen_ms AS firstSeenMs,last_seen_ms AS lastSeenMs,last_sync_ms AS lastSyncMs,skew_ms AS skewMs FROM devices ORDER BY local DESC,first_seen_ms,id`)
     .all().map(d => ({ ...d, local: Boolean(d.local) }));
   for (const device of devices) if (Math.abs(device.skewMs ?? 0) > 120000) warnings.push(`Clock skew on ${device.name}: ${Math.round(device.skewMs / 1000)} seconds`);
-  const sync = { ok: true, lastAttemptMs: null, lastOkMs: null, message: '', pendingPush: 0,
-    ...JSON.parse(getMeta(db, 'sync_status') ?? '{}'), role: config.sync?.role ?? 'standalone' };
-  if (sync.role === 'spoke') {
-    const id = getMeta(db, 'device_id') ?? '';
-    const ack = db.prepare("SELECT rev FROM sync_cursors WHERE peer='hub' AND origin=?").get(id)?.rev ?? 0;
-    sync.pendingPush = db.prepare('SELECT COUNT(*) AS n FROM (SELECT id FROM records WHERE device=? AND rev>? UNION ALL SELECT id FROM tombstones WHERE device=? AND rev>?)').get(id, ack, id, ack).n;
-  }
+  const sync = { ok: true, lastAttemptMs: null, lastOkMs: null, message: '', pendingPush: 0, role: 'standalone' }; // this build counts one PC only
   const aliases = resolvedAliases(config); // one line per account across machines
   const makeRanges = device => {
     const ranges = {};
