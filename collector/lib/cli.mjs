@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { DatabaseSync } from 'node:sqlite';
-import { randomBytes } from 'node:crypto';
 import { dataDir, ensureDataDir, dbPath, summaryPath, lockPath, logPath, configPath } from './paths.mjs';
 import { openDb, withTransaction, getMeta, deleteRecord, rebuildAggregates, purgeRemovedTools } from './db.mjs';
 import { loadConfig, importAiusageAccounts } from './config.mjs';
@@ -15,8 +14,7 @@ import { allSources } from '../sources.mjs';
 import { rereadCodexForPlanAccounts } from '../parsers/codex.mjs';
 import { runLimits } from './limits.mjs';
 import { ensureLocalDevice, resolveDeviceId } from './device.mjs';
-import { runSync, remapAliases } from './sync.mjs';
-import { startHub, cloudMode, parseHubUrl } from './hub.mjs';
+import { remapAliases } from './sync.mjs';
 
 export function parseOptions(args, home = os.homedir()) {
   const options = { command: args[0] && !args[0].startsWith('--') ? args[0] : 'collect', home, quiet: false, full: false };
@@ -24,9 +22,7 @@ export function parseOptions(args, home = os.homedir()) {
     if (args[i] === '--quiet') options.quiet = true;
     else if (args[i] === '--full') options.full = true;
     else if (args[i] === '--home' && args[i + 1] && !args[i + 1].startsWith('--')) options.home = path.resolve(args[++i]);
-    else if (options.command === 'device' && args[i] === 'setup' && !options.setup) options.setup = true;
-    else if (options.command === 'device' && ['--name', '--role', '--hub', '--token-file', '--port'].includes(args[i])
-      && args[i + 1] && !args[i + 1].startsWith('--')) options[args[i].slice(2)] = args[++i];
+    else if (options.command === 'device' && args[i] === '--name' && args[i + 1] && !args[i + 1].startsWith('--')) options.name = args[++i];
     else throw new Error(`Unknown or incomplete option: ${args[i]}`);
   }
   if (options.full && options.command !== 'collect') throw new Error('--full is only valid for collect');
@@ -79,8 +75,6 @@ export function runCommand(args, dependencies = {}) {
       return 3;
     }
     if (options.command === 'limits') return runLimits({ ...dependencies, home: options.home, env, now, quiet: options.quiet, stdout, stderr, appendLog });
-    if (options.command === 'sync') return runSync({ ...dependencies, env, home: options.home, now }).then(result => { print(result.message); return result.ok ? 0 : 1; });
-    if (options.command === 'hub') return runHubCommand({ ...dependencies, env, now, stdout, stderr });
     if (!['collect', 'init', 'summary', 'reprice', 'status', 'device'].includes(options.command)) {
       stderr.write('not implemented yet (M7)\n'); return 2;
     }
@@ -96,7 +90,7 @@ export function runCommand(args, dependencies = {}) {
       print(`Data dir: ${dataDir(env)}\nDB: ${file}\nDB size: ${fs.existsSync(file) ? fs.statSync(file).size : 0} bytes\nRecords: ${records}\nLast run: ${lastLogLine(logPath(env)) || 'none'}\nLock: ${holder}`);
       const settings = loadConfig({ env });
       const id = db ? getMeta(db, 'device_id') : null;
-      print(`Device: ${id ?? 'not initialized'}\nName: ${settings.deviceName ?? os.hostname()}\nRole: ${settings.sync?.role ?? 'standalone'}\nLast sync: ${db ? getMeta(db, 'sync_status') ?? 'none' : 'none'}`);
+      print(`Device: ${id ?? 'not initialized'}\nName: ${settings.deviceName ?? os.hostname()}`);
       return 0;
     }
     if (options.command === 'collect') {
@@ -117,31 +111,12 @@ export function runCommand(args, dependencies = {}) {
     const device = ensureLocalDevice(db, { id: getMeta(db, 'device_id') ?? resolveDeviceId({ env, execFile: dependencies.execFile }), name: config.deviceName ?? os.hostname(), now: clock() });
     if (options.command === 'device') {
       if (options.name !== undefined && (!options.name.trim() || options.name.length > 256)) throw new Error('Invalid device name');
-      if (!options.setup && ['role', 'hub', 'token-file', 'port'].some(k => options[k] !== undefined)) throw new Error('Use device setup to change sync settings');
-      if (options.setup) {
-        if (!options.name || !['hub', 'spoke'].includes(options.role)) throw new Error('device setup requires --name and --role hub|spoke');
-        const port = options.port === undefined ? 47821 : Number(options.port);
-        if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid port');
-        let hub;
-        if (options.role === 'spoke') {
-          hub = parseHubUrl(options.hub ?? config.sync?.hub);
-        }
-        config.sync = { role: options.role, ...(hub ? { hub: hub.origin } : { port }) };
-        const tokenFile = path.join(dataDir(env), 'sync-token');
-        if (options['token-file']) {
-          const token = fs.readFileSync(path.resolve(options['token-file']), 'utf8').trim();
-          if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('Token file must contain a 32-byte base64url token');
-          fs.writeFileSync(tokenFile, token + '\n', { mode: 0o600 });
-        } else if (options.role === 'hub' && !fs.existsSync(tokenFile)) fs.writeFileSync(tokenFile, randomBytes(32).toString('base64url') + '\n', { mode: 0o600, flag: 'wx' });
-        else if (options.role === 'spoke' && !fs.existsSync(tokenFile)) throw new Error('Spoke setup requires --token-file');
-      }
       if (options.name) {
         config.deviceName = options.name;
         ensureLocalDevice(db, { id: device.id, name: options.name, now: clock() });
+        writeJsonAtomic(configPath(env), config);
       }
-      if (options.name || options.setup) writeJsonAtomic(configPath(env), config);
-      print(`Device: ${device.id}\nName: ${config.deviceName ?? device.name}\nRole: ${config.sync?.role ?? 'standalone'}`);
-      if (options.setup && options.role === 'hub') print('On the laptop: collector device setup --name "Laptop" --role spoke --hub "http://<hub-tailscale-ip>:' + config.sync.port + '" --token-file "<securely-copied-token-file>"');
+      print(`Device: ${device.id}\nName: ${config.deviceName ?? device.name}`);
       return 0;
     }
     if (options.command === 'init') { print(dbPath(env)); return 0; }
@@ -176,21 +151,6 @@ export function runCommand(args, dependencies = {}) {
     summary.lastRun.maxRssMb = run.maxRssMb;
     storeRun.run(JSON.stringify(run));
     writeSummary(summaryPath(env), summary);
-    if (config.sync?.role === 'spoke') {
-      const finishSpoke = () => {
-        // Include the first history push in collect's persisted resource figures.
-        const finalDb = openDb(dbPath(env));
-        try {
-          run.ms = performance.now() - started;
-          run.maxRssMb = process.resourceUsage().maxRSS / 1024;
-          finalDb.prepare("INSERT OR REPLACE INTO meta(key,value) VALUES('last_run',?)").run(JSON.stringify(run));
-          writeSummary(summaryPath(env), buildSummary(finalDb, { now: clock(), config: loadConfig({ env }) }));
-        } finally { finalDb.close(); }
-        appendLog(logPath(env), run); print(JSON.stringify(run));
-        return 0;
-      };
-      return runSync({ ...dependencies, env, home: options.home, now }).then(finishSpoke, finishSpoke).catch(() => 0);
-    }
     appendLog(logPath(env), run); print(JSON.stringify(run));
     return 0;
   } catch (error) {
@@ -208,39 +168,4 @@ export function runCommand(args, dependencies = {}) {
     }
     return 1;
   } finally { try { db?.close(); } finally { if (lock) releaseLock(lock); } }
-}
-
-async function runHubCommand({ env, now, stdout, stderr, stdin = process.stdin, execFile, listen, port, signals = process } = {}) {
-  let lock, hub, heartbeat;
-  const cloud = cloudMode(env);
-  try {
-    ensureDataDir(env);
-    // No lock in cloud mode: the hub is PID 1 in its container, so after a hard kill a leftover lock (on the volume,
-    // or in /tmp when the same container is started again) names a "live" PID and would keep the hub down. The
-    // platform runs exactly one replica per volume, which is the guarantee the lock gives on a desktop.
-    if (!cloud) {
-      lock = acquireLock(path.join(dataDir(env), 'hub.lock'));
-      if (!lock) { stdout.write('another hub is active\n'); return 0; }
-      heartbeat = setInterval(() => { try { lock.heartbeat?.(); } catch { /* Keep shutdown handlers available. */ } }, 30000);
-      heartbeat.unref();
-    }
-    hub = await startHub({ env, now, execFile, listen, port, cloud });
-    stdout.write(`${cloud ? 'Cloud hub' : 'Hub'} listening on ${hub.address}:${hub.port}\n`);
-    await new Promise(resolve => {
-      // The widget stops a desktop hub by closing its stdin. A cloud container has no stdin (it reads as closed at
-      // once), so there only SIGTERM/SIGINT from the platform stop it.
-      const stop = () => {
-        signals.off('SIGINT', stop); signals.off('SIGTERM', stop);
-        if (!cloud) { stdin.off('end', stop); stdin.off('close', stop); stdin.pause(); }
-        resolve();
-      };
-      signals.once('SIGINT', stop); signals.once('SIGTERM', stop);
-      if (!cloud) {
-        stdin.once('end', stop); stdin.once('close', stop); stdin.resume();
-        if (stdin.readableEnded || stdin.destroyed) stop();
-      }
-    });
-    return 0;
-  } catch (error) { stderr.write(cloud ? `Hub failed: ${error.message}\n` : 'Hub failed\n'); return 1; }
-  finally { clearInterval(heartbeat); try { await hub?.close(); } finally { if (lock) releaseLock(lock); } }
 }

@@ -29,7 +29,6 @@ namespace AIUsageMetrics.Installer
         private static string Widget { get { return Path.Combine(Install, "widget", "AIUsageMetrics.exe"); } }
         private static string StartLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Agent Meter.lnk"); } }
         private static string StartupLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Agent Meter.lnk"); } }
-        private static string SyncLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Agent Meter - Set up sync.lnk"); } }
 
         private static bool HasPath(List<string> list, string path)
         {
@@ -178,24 +177,6 @@ namespace AIUsageMetrics.Installer
             catch (ManagementException) { /* WMI unavailable: the folder retries below report any real lock. */ }
             return result;
         }
-        internal static void StopHub()
-        {
-            foreach (int pid in InstalledCollectorPids())
-            {
-                try {
-                    using (Process process = Process.GetProcessById(pid))
-                    using (ManagementObject record = new ManagementObject("Win32_Process.Handle='" + pid + "'"))
-                    {
-                        record.Get();
-                        if (!String.Equals(Path.GetFileName(Convert.ToString(record["ExecutablePath"])), "node.exe", StringComparison.OrdinalIgnoreCase)
-                            || !InstallerLogic.IsInstalledHub(Convert.ToString(record["CommandLine"]), Install) || process.HasExited) continue;
-                        process.Kill(); process.WaitForExit(5000);
-                    }
-                } catch (ArgumentException) { } catch (InvalidOperationException) { }
-                catch (ManagementException) { } catch (System.ComponentModel.Win32Exception) { }
-            }
-        }
-
         // A running collector may hold the install folder, so wait for it to finish; after 30 seconds
         // stop exactly the processes that were verified above, never anything found by name.
         internal static void StopCollector()
@@ -307,7 +288,7 @@ namespace AIUsageMetrics.Installer
                     }
                 }
             }
-            foreach (string required in new string[] { "collector/collector.mjs", "collector/setup-device.ps1", "dashboard/server.mjs", "widget/AIUsageMetrics.exe", "package.json", "README.md", "THIRD_PARTY_NOTICES.md" })
+            foreach (string required in new string[] { "collector/collector.mjs", "dashboard/server.mjs", "widget/AIUsageMetrics.exe", "package.json", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md" })
                 if (!File.Exists(Path.Combine(stage, required))) throw new InvalidDataException("Incomplete installer payload.");
         }
 
@@ -321,9 +302,7 @@ namespace AIUsageMetrics.Installer
                 shell = Activator.CreateInstance(type);
                 link = type.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { file });
                 Type linkType = link.GetType();
-                bool sync = InstallerLogic.SamePath(file, SyncLink);
-                linkType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { sync ? InstallerLogic.SetupShortcutTarget(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) : Widget });
-                if (sync) linkType.InvokeMember("Arguments", BindingFlags.SetProperty, null, link, new object[] { InstallerLogic.SetupShortcutArguments(Install) });
+                linkType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { Widget });
                 linkType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, link, new object[] { Install });
                 linkType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, link, new object[] { Widget + ",0" });
                 linkType.InvokeMember("Description", BindingFlags.SetProperty, null, link, new object[] { "Agent Meter" });
@@ -380,7 +359,7 @@ namespace AIUsageMetrics.Installer
 
         // Every step is independent so one failure cannot strand the backup.
         private static void RollBack(bool oldMoved, bool newMoved, bool integrated, string backup,
-            byte[] start, byte[] login, byte[] sync, Dictionary<string, object> registration)
+            byte[] start, byte[] login, Dictionary<string, object> registration)
         {
             bool cleared = !newMoved;
             if (newMoved)
@@ -402,14 +381,13 @@ namespace AIUsageMetrics.Installer
             {
                 try { RestoreLink(StartLink, start); } catch (Exception) { }
                 try { RestoreLink(StartupLink, login); } catch (Exception) { }
-                try { RestoreLink(SyncLink, sync); } catch (Exception) { }
                 try { WriteRegistration(registration); } catch (Exception) { }
             }
         }
 
         internal static void InstallApp(bool startup, Action<string> progress)
         {
-            progress("Closing the widget, hub, dashboard and collector..."); StopWidget(); StopHub(); StopDashboard(); StopCollector();
+            progress("Closing the widget, dashboard and collector..."); StopWidget(); StopDashboard(); StopCollector();
             string parent = Path.GetDirectoryName(Install);
             Directory.CreateDirectory(parent);
             CleanupInstallLeftovers(parent, Install, LogInstallCleanup);
@@ -418,7 +396,6 @@ namespace AIUsageMetrics.Installer
             ResolveBackup(backup);
             byte[] start = File.Exists(StartLink) ? File.ReadAllBytes(StartLink) : null;
             byte[] login = File.Exists(StartupLink) ? File.ReadAllBytes(StartupLink) : null;
-            byte[] sync = File.Exists(SyncLink) ? File.ReadAllBytes(SyncLink) : null;
             Dictionary<string, object> registration = ReadRegistration();
             bool oldMoved = false, newMoved = false, integrated = false;
             Directory.CreateDirectory(stage);
@@ -431,7 +408,6 @@ namespace AIUsageMetrics.Installer
                 MoveFolder(stage, Install); newMoved = true;
                 integrated = true;
                 Shortcut(StartLink);
-                Shortcut(SyncLink);
                 if (startup) Shortcut(StartupLink); else if (File.Exists(StartupLink)) File.Delete(StartupLink);
                 long bytes = 0;
                 foreach (string file in Directory.GetFiles(Install, "*", SearchOption.AllDirectories)) bytes += new FileInfo(file).Length;
@@ -439,7 +415,7 @@ namespace AIUsageMetrics.Installer
             }
             catch
             {
-                RollBack(oldMoved, newMoved, integrated, backup, start, login, sync, registration);
+                RollBack(oldMoved, newMoved, integrated, backup, start, login, registration);
                 throw; // The original failure, not a rollback error.
             }
             finally
@@ -566,7 +542,7 @@ namespace AIUsageMetrics.Installer
         }
         internal static void UninstallApp(bool deleteData)
         {
-            StopWidget(); StopHub(); StopDashboard(); StopCollector();
+            StopWidget(); StopDashboard(); StopCollector();
             CleanupInstallLeftovers(Path.GetDirectoryName(Install), Install, LogInstallCleanup);
             // The install folder goes first. If it cannot be moved aside the app is still fully
             // registered, so the user can simply run the uninstaller again. Only these fixed
@@ -581,7 +557,6 @@ namespace AIUsageMetrics.Installer
             {
                 if (File.Exists(StartLink)) File.Delete(StartLink);
                 if (File.Exists(StartupLink)) File.Delete(StartupLink);
-                if (File.Exists(SyncLink)) File.Delete(SyncLink);
                 WriteRegistration(null);
             }
             catch

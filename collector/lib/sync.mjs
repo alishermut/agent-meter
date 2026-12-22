@@ -1,23 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
-import { performance } from 'node:perf_hooks';
-import { openDb, getMeta, setMeta, withTransaction, upsertRecord, deleteRecord, REMOVED_LIMITS } from './db.mjs';
-import { resolveDeviceId, ensureLocalDevice } from './device.mjs';
-import { dataDir, dbPath, configPath, ensureDataDir, summaryPath } from './paths.mjs';
+import { getMeta, withTransaction, upsertRecord, deleteRecord, REMOVED_LIMITS } from './db.mjs';
+import { dataDir } from './paths.mjs';
 import { loadConfig, canonicalAccount } from './config.mjs';
-import { buildSummary, writeJsonAtomic, displayName } from './summary.mjs';
-import { acquireLock, releaseLock } from './reader.mjs';
+import { writeJsonAtomic, displayName } from './summary.mjs';
 
 export const MAX_CHANGES = 5000;
-export function syncFailureMessage(error) {
-  if (error?.notSetUp) return 'Not set up';
-  if (error?.httpStatus === 401) return 'Wrong token';
-  if (error?.httpStatus === 403) return 'Hub refused';
-  if (error?.httpStatus) return 'Hub error';
-  if (error?.network) return 'Hub offline';
-  return 'Sync failed';
-}
 export function validDevice(id) { return typeof id === 'string' && /^d-[a-zA-Z0-9-]{1,128}$/.test(id); }
 const revision = n => Number.isSafeInteger(n) && n >= 0;
 export function validateChanges(device, changes) {
@@ -178,117 +166,4 @@ export function pendingPush(db, peer = 'hub') {
   const id = getMeta(db, 'device_id') ?? '', after = getCursor(db, peer, id);
   return db.prepare(`SELECT COUNT(*) AS n FROM (SELECT id FROM records WHERE device=? AND rev>?
     UNION ALL SELECT id FROM tombstones WHERE device=? AND rev>?)`).get(id, after, id, after).n;
-}
-
-export async function runSync({ env = process.env, home = env.AIUM_HOME, now = Date.now, fetch = globalThis.fetch,
-  budgetMs = 90000, execFile } = {}) {
-  ensureDataDir(env);
-  const lock = acquireLock(path.join(dataDir(env), 'sync.lock'));
-  if (!lock) return { ok: false, message: 'Sync failed' };
-  let db, state, progressed = false;
-  const clock = () => typeof now === 'function' ? now() : now;
-  const started = performance.now();
-  try {
-    db = openDb(dbPath(env));
-    let config = loadConfig({ env });
-    const id = getMeta(db, 'device_id') ?? resolveDeviceId({ env, execFile });
-    const own = ensureLocalDevice(db, { id, name: config.deviceName ?? os.hostname(), now: clock() });
-    const prior = JSON.parse(getMeta(db, 'sync_status') ?? '{}');
-    state = { ...prior, role: config.sync?.role ?? 'standalone', ok: false, lastAttemptMs: clock(), message: '',
-      pushed: 0, pulled: 0, pushBatches: 0, maxPushPage: 0 };
-    if (config.sync?.role !== 'spoke' || !config.sync?.hub) throw Object.assign(new Error(), { notSetUp: true });
-    // Plain http keeps the listener's address boundary (a Tailscale or loopback IP, no DNS). A cloud hub needs https,
-    // where TLS authenticates the host. Redirects are never followed (see fetch below).
-    const { parseHubUrl } = await import('./hub.mjs');
-    const url = parseHubUrl(config.sync.hub);
-    let token;
-    try { token = fs.readFileSync(path.join(dataDir(env), 'sync-token'), 'utf8').trim(); }
-    catch (error) { if (error.code === 'ENOENT') throw Object.assign(new Error(), { notSetUp: true }); throw error; }
-    if (!token) throw Object.assign(new Error(), { notSetUp: true });
-    let finished = false;
-    while (performance.now() - started < budgetMs) {
-      lock.heartbeat?.();
-      const after = getCursor(db, 'hub', own.id), push = localChanges(db, after);
-      const upTo = push.at(-1)?.rev ?? after;
-      const cursors = Object.fromEntries(db.prepare('SELECT origin,rev FROM sync_cursors WHERE peer=? AND origin<>?').all('hub', own.id).map(r => [r.origin, r.rev]));
-      let response;
-      try { response = await fetch(new URL('/v1/sync', url), { method: 'POST', redirect: 'error',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(30000), // the budget only decides whether another request starts
-        body: JSON.stringify({ protocol: 1, device: own, nowMs: clock(), push: { after, upTo, changes: push },
-          pull: { cursors, limit: MAX_CHANGES }, limits: readLocalLimits(env), accounts: mergeAccounts(config, {}) }) }); }
-      catch (error) {
-        if (error instanceof SyntaxError || error instanceof ReferenceError || error?.cause instanceof ReferenceError) throw error;
-        throw Object.assign(new Error(), { network: true });
-      }
-      if (!response.ok) throw Object.assign(new Error(), { httpStatus: response.status });
-      let body;
-      try { body = await response.json(); }
-      catch (error) {
-        if (error instanceof SyntaxError) throw error;
-        throw Object.assign(new Error(), { network: true });
-      }
-      const at = clock();
-      if (body.protocol !== 1 || !validDevice(body.hub?.id) || body.hub.id === own.id || !Number.isFinite(body.nowMs)
-        || !revision(body.pushAck) || body.pushAck > upTo || !Array.isArray(body.pull?.changes) || !body.pull?.cursors
-        || !Array.isArray(body.devices)) throw new Error('Invalid sync response');
-      if (body.resendFrom !== null && body.resendFrom !== undefined) {
-        if (!revision(body.resendFrom) || body.resendFrom >= after) throw new Error('Invalid rewind');
-        setCursor(db, 'hub', own.id, body.resendFrom); continue;
-      }
-      withTransaction(db, () => {
-        const hubSkew = at - body.nowMs;
-        for (const d of body.devices) {
-          storeDevice(db, d, at, d.id === body.hub.id ? hubSkew : hubSkew + Number(d.skewMs ?? 0));
-          if (d.id !== own.id) db.prepare('UPDATE devices SET last_seen_ms=?,last_sync_ms=? WHERE id=?')
-            .run(Number.isFinite(d.lastSeenMs) ? d.lastSeenMs + hubSkew : at,
-              Number.isFinite(d.lastSyncMs) ? d.lastSyncMs + hubSkew : null, d.id);
-        }
-        storeDevice(db, body.hub, at, hubSkew);
-        const groups = Map.groupBy(body.pull.changes, c => c.device);
-        for (const [origin, batch] of groups) applyRemoteChanges(db, origin, batch);
-        for (const [origin, rev] of Object.entries(body.pull.cursors)) {
-          if (!validDevice(origin) || origin === own.id || !revision(rev) || rev < (cursors[origin] ?? 0)) throw new Error('Invalid response cursor');
-          setCursor(db, 'hub', origin, rev);
-        }
-        setCursor(db, 'hub', own.id, body.pushAck);
-        for (const [device, limits] of Object.entries(body.limits ?? {})) {
-          if (!validDevice(device) || device === own.id) continue;
-          const skew = db.prepare('SELECT skew_ms FROM devices WHERE id=?').get(device)?.skew_ms ?? 0;
-          db.prepare('INSERT OR REPLACE INTO device_limits(device,json,received_ms,skew_ms) VALUES(?,?,?,?)').run(device, JSON.stringify(limits), at, skew);
-        }
-      });
-      config = { ...config, ...mergeAccounts(body.accounts, config) };
-      writeJsonAtomic(configPath(env), config);
-      remapUnknownOrgs(db, config.claudeAccounts, config);
-      remapAliases(db, config);
-      progressed = true;
-      state.pushed += push.length; state.pulled += body.pull.changes.length;
-      if (push.length) state.pushBatches++;
-      state.maxPushPage = Math.max(state.maxPushPage, push.length);
-      if (!body.pull.more && localChanges(db, body.pushAck, 1).length === 0) { finished = true; break; }
-    }
-    // Out of time with work left is a normal catch-up of a large history, not a failure; the next run continues.
-    state.ok = finished; state.message = finished ? 'Synced' : 'Catching up';
-    if (finished) {
-      state.lastOkMs = clock();
-      db.prepare('UPDATE devices SET last_sync_ms=? WHERE id=?').run(state.lastOkMs, own.id);
-    }
-  } catch (error) {
-    state ??= { role: 'spoke', lastAttemptMs: clock() };
-    state.ok = false;
-    // Never retain response bodies, URLs, tokens, or fetch error details.
-    // A dropped request after earlier ones in this run succeeded means the hub is reachable: still catching up.
-    state.message = progressed && error?.network ? 'Catching up' : syncFailureMessage(error);
-  } finally {
-    try {
-      if (db) {
-        state.pendingPush = pendingPush(db); setMeta(db, 'sync_status', JSON.stringify(state));
-        const config = loadConfig({ env });
-        rewriteLimits(db, env);
-        writeJsonAtomic(summaryPath(env), buildSummary(db, { now: clock(), config }));
-      }
-    } finally { db?.close(); releaseLock(lock); }
-  }
-  return state;
 }
